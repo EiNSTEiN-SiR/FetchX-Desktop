@@ -1,0 +1,16 @@
+:root { --bg:#fff; --surface:#F4F4F5; --border:#D4D4D8; --text:#18181B; --muted:#71717A; --accent:#1F6FB5; --err:#B91C1C; --ok:#15803D; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#18181B; --surface:#202023; --border:#3F3F46; --text:#F4F4F5; --muted:#A1A1AA; --accent:#3B82C4; --err:#F87171; --ok:#4ADE80; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 "Segoe UI", system-ui, sans-serif; }
+h1 { font-size:14px; margin:0 0 8px; font-weight:600; }
+h2 { font-size:12px; margin:16px 0 6px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.muted { color:var(--muted); } .err { color:var(--err); } .ok { color:var(--ok); }
+button { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:5px 12px; cursor:pointer; }
+button:hover { border-color:var(--muted); } button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button:disabled { opacity:.6; cursor:default; }
+input[type=text], input[type=password], input[type=number] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:5px 8px; width:100%; }
+input:focus { outline:none; border-color:var(--accent); }
+.row { display:flex; gap:8px; align-items:center; margin:6px 0; }
+.num { font-variant-numeric: tabular-nums; }

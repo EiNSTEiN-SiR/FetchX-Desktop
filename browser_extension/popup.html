@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>FetchX</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { width: 320px; padding: 12px; }
+  .stream { display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--border); }
+  .stream span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; color:var(--muted); border:1px solid var(--border); border-radius:3px; padding:0 4px; }
+</style></head>
+<body>
+  <h1>FetchX</h1>
+  <div id="state" class="muted">Checking...</div>
+  <div class="row"><label><input type="checkbox" id="enabled"> Take over browser downloads</label></div>
+  <h2>Streams on this page</h2>
+  <div id="streams" class="muted">None detected.</div>
+  <div class="row" style="margin-top:12px">
+    <button id="page" disabled>Download video on this page</button>
+    <button id="options">Options</button>
+  </div>
+  <div id="msg" class="muted"></div>
+  <script src="popup.js" type="module"></script>
+</body></html>
