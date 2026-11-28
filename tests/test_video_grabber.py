@@ -126,8 +126,8 @@ def media(tmp_path_factory) -> dict[str, bytes]:
         pytest.skip("ffmpeg not installed")
     root = tmp_path_factory.mktemp("media")
 
-    def ff(*args):
-        subprocess.run([FFMPEG, "-loglevel", "error", "-y", *args], check=True)
+    def ff(*args, cwd=None):
+        subprocess.run([FFMPEG, "-loglevel", "error", "-y", *args], check=True, cwd=cwd)
 
     ff("-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=25", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(root / "clip.mp4"))
@@ -137,8 +137,17 @@ def media(tmp_path_factory) -> dict[str, bytes]:
     (root / "hls").mkdir()
     (root / "dash").mkdir()
     ff("-i", str(root / "clip.mp4"), "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod", str(root / "hls" / "index.m3u8"))
-    ff("-i", str(root / "clip.mp4"), "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "dash", "-seg_duration", "1", str(root / "dash" / "manifest.mpd"))
-    return {"/" + p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    # ffmpeg's DASH muxer only splits the output path on "/", so on Windows a backslash path made it
+    # write the segments next to the current directory instead of next to the manifest.
+    # A relative output name run from inside the folder works on every platform.
+    ff("-i", (root / "clip.mp4").as_posix(), "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "dash",
+       "-seg_duration", "1", "manifest.mpd", cwd=str(root / "dash"))
+    files = {"/" + p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    # ffmpeg on Windows may write backslash separators into manifests; URLs need forward slashes.
+    for key in list(files):
+        if key.endswith((".mpd", ".m3u8")):
+            files[key] = files[key].replace(b"\\", b"/")
+    return files
 
 
 def streams(path: str) -> list[str]:

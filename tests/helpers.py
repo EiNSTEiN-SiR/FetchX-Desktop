@@ -18,6 +18,9 @@ from core.engine import DownloadEngine, EngineConfig
 _RANGE = re.compile(r"bytes=(\d+)-(\d*)")
 
 
+MISSING: list[str] = []  # paths a test server could not find (shown in assertion messages)
+
+
 class FileServer:
     """Serves ``files`` with Range support and switchable misbehaviour."""
 
@@ -55,6 +58,8 @@ class FileServer:
         self.requests.append((request.method, request.path, rng_header))
         data = self.files.get(request.path)
         if data is None:
+            MISSING.append(request.path_qs)
+            print(f"FileServer 404: {request.method} {request.path_qs}; known: {sorted(self.files)[:20]}")
             return web.Response(status=404)
         if self.valid_token is not None and request.query.get("token") != self.valid_token:
             return web.Response(status=403)
@@ -180,7 +185,10 @@ async def wait_for(db: Database, download_id: int, statuses: set[str], timeout: 
             return rec
         await asyncio.sleep(0.02)
     rec = db.get_download(download_id)
-    raise AssertionError(f"timed out waiting for {statuses}; last status: {rec.status if rec else None} ({rec.error if rec else ''})")
+    raise AssertionError(
+        f"timed out waiting for {statuses}; last status: {rec.status if rec else None} "
+        f"({rec.error if rec else ''}); 404s: {MISSING[-5:]}"
+    )
 
 
 async def wait_progress(engine: DownloadEngine, download_id: int, fraction: float, timeout: float = 30.0):
