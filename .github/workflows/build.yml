@@ -52,6 +52,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+      - name: Download FFmpeg
+        shell: pwsh
+        run: |
+          # The "essentials" build of FFmpeg (GPL). FetchX finds ffmpeg.exe next to FetchX.exe or inside the one-file exe.
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
+          New-Item -ItemType Directory ffmpeg-bin | Out-Null
+          $exe = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $exe.FullName ffmpeg-bin/ffmpeg.exe
+          $lic = Get-ChildItem ffmpeg-extract -Recurse -Filter LICENSE | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName ffmpeg-bin/FFMPEG-LICENSE.txt }
       - name: Build FetchX.exe
         run: >
           pyinstaller main.py --name FetchX --noconsole --onedir --noconfirm --clean
@@ -59,28 +70,32 @@ jobs:
           --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml
           --exclude-module PySide6.QtQuick --exclude-module PySide6.Qt3DCore
           --exclude-module PySide6.QtMultimedia --exclude-module PySide6.QtCharts
-      - name: Add FFmpeg
+      - name: Add FFmpeg to the folder build
+        shell: pwsh
+        run: Copy-Item ffmpeg-bin/* dist/FetchX/
+      - name: Build FetchX-Portable.exe (single file)
+        run: >
+          pyinstaller main.py --name FetchX-Portable --noconsole --onefile --noconfirm
+          --add-binary "ffmpeg-bin/ffmpeg.exe;."
+          --collect-submodules yt_dlp --collect-data yt_dlp
+          --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml
+          --exclude-module PySide6.QtQuick --exclude-module PySide6.Qt3DCore
+          --exclude-module PySide6.QtMultimedia --exclude-module PySide6.QtCharts
+      - name: Smoke test the executables
         shell: pwsh
         run: |
-          # The "essentials" build of FFmpeg (GPL). FetchX finds ffmpeg.exe next to FetchX.exe.
-          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
-          $exe = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          Copy-Item $exe.FullName dist/FetchX/ffmpeg.exe
-          $lic = Get-ChildItem ffmpeg-extract -Recurse -Filter LICENSE | Select-Object -First 1
-          if ($lic) { Copy-Item $lic.FullName dist/FetchX/FFMPEG-LICENSE.txt }
-      - name: Smoke test the executable
-        shell: pwsh
-        run: |
-          $db = Join-Path $env:RUNNER_TEMP "smoke.db"
-          $p = Start-Process dist/FetchX/FetchX.exe -ArgumentList "--minimized","--db",$db -PassThru
-          $ok = $false
-          foreach ($i in 1..30) {
-            Start-Sleep -Seconds 1
-            try { if ((Invoke-RestMethod http://127.0.0.1:9632/ping).app -eq "FetchX") { $ok = $true; break } } catch {}
+          foreach ($exe in "dist/FetchX/FetchX.exe", "dist/FetchX-Portable.exe") {
+            $db = Join-Path $env:RUNNER_TEMP ("smoke-" + [IO.Path]::GetFileNameWithoutExtension($exe) + ".db")
+            $p = Start-Process $exe -ArgumentList "--minimized","--db",$db -PassThru
+            $ok = $false
+            foreach ($i in 1..60) {
+              Start-Sleep -Seconds 1
+              try { if ((Invoke-RestMethod http://127.0.0.1:9632/ping).app -eq "FetchX") { $ok = $true; break } } catch {}
+            }
+            Get-Process | Where-Object { $_.Name -like "FetchX*" } | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            if (-not $ok) { throw "$exe did not answer on 127.0.0.1:9632" }
           }
-          Stop-Process -Id $p.Id -Force
-          if (-not $ok) { throw "FetchX.exe did not answer on 127.0.0.1:9632" }
       - name: Build installer
         shell: pwsh
         run: |
@@ -93,6 +108,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item LICENSE, README.md dist/FetchX/
+          Copy-Item dist/FetchX-Portable.exe FetchX-Portable.exe
           Compress-Archive -Path dist/FetchX -DestinationPath FetchX-windows-x64.zip
           Compress-Archive -Path browser_extension/manifest.json, browser_extension/*.js, browser_extension/*.html, browser_extension/*.css, browser_extension/icons -DestinationPath FetchX-browser-extension.zip
       - uses: actions/upload-artifact@v4
@@ -100,12 +116,13 @@ jobs:
           name: FetchX-windows-x64
           path: |
             installer-output/FetchX-Setup.exe
+            FetchX-Portable.exe
             FetchX-windows-x64.zip
             FetchX-browser-extension.zip
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
@@ -118,6 +135,7 @@ jobs:
         with:
           files: |
             FetchX-Setup.exe
+            FetchX-Portable.exe
             FetchX-windows-x64.zip
             FetchX-browser-extension.zip
           generate_release_notes: true
